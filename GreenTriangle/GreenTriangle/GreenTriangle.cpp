@@ -1,21 +1,69 @@
-﻿
+﻿#include <glad/glad.h>
+
 #include <SFML/Window.hpp>
-#include <glad/glad.h>
+#include <SFML/Window/Context.hpp>
 
 #include <iostream>
-#include <optional>
-#include <vector>
 #include <fstream>
 #include <sstream>
 #include <string>
 
-std::string LoadShaderSource(const std::string& path)
+// Размеры окна
+constexpr int WINDOW_WIDTH = 800;
+constexpr int WINDOW_HEIGHT = 600;
+
+GLuint vertexShader = 0;
+GLuint fragmentShader = 0;
+GLuint shaderProgram = 0;
+
+GLuint VAO = 0;
+GLuint VBO = 0;
+
+GLint positionAttribute = -1;
+
+
+sf::Window InitWindow(int width, int height);
+bool Init();
+bool InitShader();
+bool InitBuffers();
+void Draw();
+void Release();
+std::string LoadShaderSource(const std::string& filePath);
+std::string ShaderLog(GLuint shader);
+std::string ProgramLog(GLuint program);
+GLuint CompileShader(GLenum type, const std::string& source);
+GLuint CreateShaderProgram(GLuint vertexShader, GLuint fragmentShader);
+
+
+sf::Window InitWindow(int width, int height)
 {
-    std::ifstream file(path);
+    sf::ContextSettings settings;
+
+    settings.majorVersion = 3;
+    settings.minorVersion = 3;
+    settings.attributeFlags = sf::ContextSettings::Attribute::Core;
+
+    return sf::Window(
+        sf::VideoMode(sf::Vector2u(
+            static_cast<unsigned int>(width),
+            static_cast<unsigned int>(height)
+        )),
+        "Green Triangle - OpenGL",
+        sf::Style::Default,
+        sf::State::Windowed,
+        settings
+    );
+}
+
+
+std::string LoadShaderSource(const std::string& filePath)
+{
+    std::ifstream file(filePath);
 
     if (!file.is_open())
     {
-        std::cerr << "Failed to open shader file: " << path << '\n';
+        std::cerr << "Failed to open shader file: "
+            << filePath << '\n';
 
         return "";
     }
@@ -25,7 +73,8 @@ std::string LoadShaderSource(const std::string& path)
 
     if (file.bad())
     {
-        std::cerr << "Failed to read shader file: " << path << '\n';
+        std::cerr << "Failed to read shader file: "
+            << filePath << '\n';
 
         return "";
     }
@@ -33,29 +82,50 @@ std::string LoadShaderSource(const std::string& path)
     return buffer.str();
 }
 
-void ShaderLog(GLuint shader)
+
+std::string ShaderLog(GLuint shader)
 {
-    GLint infoLogLength = 0;
-    glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &infoLogLength);
+    GLint logLength = 0;
+    glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &logLength);
 
-    if (infoLogLength > 1)
-    {
-        std::vector<char> infoLog(infoLogLength);
+    if (logLength <= 1)
+        return "";
 
-        glGetShaderInfoLog(
-            shader,
-            infoLogLength,
-            nullptr,
-            infoLog.data()
-        );
+    std::string log(static_cast<size_t>(logLength), '\0');
 
-        std::cout << "Shader InfoLog: "
-            << infoLog.data()
-            << '\n';
-    }
+    glGetShaderInfoLog(
+        shader,
+        logLength,
+        nullptr,
+        log.data()
+    );
+
+    return log;
 }
 
-GLuint CompileShader(GLenum type, const char* source)
+
+std::string ProgramLog(GLuint program)
+{
+    GLint logLength = 0;
+    glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLength);
+
+    if (logLength <= 1)
+        return "";
+
+    std::string log(static_cast<size_t>(logLength), '\0');
+
+    glGetProgramInfoLog(
+        program,
+        logLength,
+        nullptr,
+        log.data()
+    );
+
+    return log;
+}
+
+
+GLuint CompileShader(GLenum type, const std::string& source)
 {
     GLuint shader = glCreateShader(type);
 
@@ -65,7 +135,15 @@ GLuint CompileShader(GLenum type, const char* source)
         return 0;
     }
 
-    glShaderSource(shader, 1, &source, nullptr);
+    const char* sourceCode = source.c_str();
+
+    glShaderSource(
+        shader,
+        1,
+        &sourceCode,
+        nullptr
+    );
+
     glCompileShader(shader);
 
     GLint success = GL_FALSE;
@@ -73,41 +151,21 @@ GLuint CompileShader(GLenum type, const char* source)
 
     if (success != GL_TRUE)
     {
-        std::cerr << "Shader compilation failed\n";
-        ShaderLog(shader);
+        std::cerr << "Shader compilation failed:\n"
+            << ShaderLog(shader) << '\n';
 
         glDeleteShader(shader);
         return 0;
     }
 
-    std::cout << "Shader compiled successfully\n";
-
     return shader;
 }
 
-void ProgramLog(GLuint program)
-{
-    GLint infoLogLength = 0;
-    glGetProgramiv(program, GL_INFO_LOG_LENGTH, &infoLogLength);
 
-    if (infoLogLength > 1)
-    {
-        std::vector<char> infoLog(infoLogLength);
-
-        glGetProgramInfoLog(
-            program,
-            infoLogLength,
-            nullptr,
-            infoLog.data()
-        );
-
-        std::cout << "Program InfoLog: "
-            << infoLog.data()
-            << '\n';
-    }
-}
-
-GLuint CreateShaderProgram(GLuint vertexShader, GLuint fragmentShader)
+GLuint CreateShaderProgram(
+    GLuint vertexShader,
+    GLuint fragmentShader
+)
 {
     GLuint program = glCreateProgram();
 
@@ -127,141 +185,78 @@ GLuint CreateShaderProgram(GLuint vertexShader, GLuint fragmentShader)
 
     if (success != GL_TRUE)
     {
-        std::cerr << "Program linking failed\n";
-        ProgramLog(program);
+        std::cerr << "Shader program linking failed:\n"
+            << ProgramLog(program) << '\n';
 
         glDeleteProgram(program);
         return 0;
     }
 
-    std::cout << "Shader program linked successfully\n";
-
     return program;
 }
 
-sf::Window InitWindow(int width = 800, int height = 600)
+
+bool InitShader()
 {
-    sf::ContextSettings settings;
-    settings.majorVersion = 3;
-    settings.minorVersion = 3;
-    settings.attributeFlags = sf::ContextSettings::Attribute::Core;
+    std::string vertexSource = LoadShaderSource("shaders/vertex.glsl");
 
-    return sf::Window(
-        sf::VideoMode({
-            sf::VideoMode(sf::Vector2u(
-                static_cast<unsigned int>(width),
-                static_cast<unsigned int>(height)
-            )),
-        }),
-        "Green Triangle - OpenGL",
-        sf::Style::Default,
-        sf::State::Windowed,
-        settings
-    );
-}
+    std::string fragmentSource = LoadShaderSource("shaders/fragment.glsl");
 
-int main()
-{
-    sf::Window window = InitWindow();
+    if (vertexSource.empty() || fragmentSource.empty())
+        return false;
 
-    if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(sf::Context::getFunction)))
-    {
-        std::cerr << "Failed to initialize GLAD\n";
-        return -1;
-    }
+    vertexShader = CompileShader(GL_VERTEX_SHADER, vertexSource);
 
-    std::cout << "OpenGL version: " << glGetString(GL_VERSION) << '\n';
+    if (vertexShader == 0)
+        return false;
+    
+    fragmentShader = CompileShader(GL_FRAGMENT_SHADER, fragmentSource);
 
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    if (fragmentShader == 0)
+        return false;
 
-    std::string vertexShaderSource = LoadShaderSource("shaders/vertex.glsl");
-    std::string fragmentShaderSource = LoadShaderSource("shaders/fragment.glsl");
-
-    if (vertexShaderSource.empty() || fragmentShaderSource.empty())
-    {
-        return -1;
-    }
-
-    GLuint vertexShader = CompileShader(
-        GL_VERTEX_SHADER,
-        vertexShaderSource.c_str()
-    );
-
-    GLuint fragmentShader = CompileShader(
-        GL_FRAGMENT_SHADER,
-        fragmentShaderSource.c_str()
-    );
-
-    if (vertexShader == 0 || fragmentShader == 0)
-    {
-        if (vertexShader != 0)
-            glDeleteShader(vertexShader);
-
-        if (fragmentShader != 0)
-            glDeleteShader(fragmentShader);
-
-        return -1;
-    }
-
-    GLuint shaderProgram = CreateShaderProgram(
+    shaderProgram = CreateShaderProgram(
         vertexShader,
         fragmentShader
     );
 
     if (shaderProgram == 0)
-    {
-        glDeleteShader(vertexShader);
-        glDeleteShader(fragmentShader);
-        return -1;
-    }
+        return false;
 
-    GLint positionAttribute = glGetAttribLocation(
-        shaderProgram,
-        "position"
-    );
+    positionAttribute = glGetAttribLocation(shaderProgram, "position");
 
     if (positionAttribute == -1)
     {
-        std::cerr << "Failed to get position attribute\n";
-
-        glDeleteProgram(shaderProgram);
-        glDeleteShader(vertexShader);
-        glDeleteShader(fragmentShader);
-
-        return -1;
+        std::cerr << "Attribute 'position' not found\n";
+        return false;
     }
 
-    std::cout << "Position attribute location: " << positionAttribute << '\n';
+    return true;
+}
 
+
+bool InitBuffers()
+{
     float vertices[] =
     {
-        -0.5f, -0.5f,
-         0.5f, -0.5f,
-         0.0f,  0.5f
+        -1.0f, -1.0,
+         1.0f, -1.0f,
+         0.0f,  1.0f
     };
 
-    GLuint VAO = 0;
-    GLuint VBO = 0;
-
-    // VAO и VBO
     glGenVertexArrays(1, &VAO);
     glGenBuffers(1, &VBO);
 
     if (VAO == 0 || VBO == 0)
     {
-        std::cerr << "Failed to create VAO or VBO\n";
-
-        glDeleteVertexArrays(1, &VAO);
-        glDeleteBuffers(1, &VBO);
-        glDeleteProgram(shaderProgram);
-        glDeleteShader(vertexShader);
-        glDeleteShader(fragmentShader);
-
-        return -1;
+        std::cerr << "Failed to create vertex buffers\n";
+        return false;
     }
+
     glBindVertexArray(VAO);
     glBindBuffer(GL_ARRAY_BUFFER, VBO);
 
+    // Передаём координаты вершин в видеопамять
     glBufferData(
         GL_ARRAY_BUFFER,
         sizeof(vertices),
@@ -269,7 +264,6 @@ int main()
         GL_STATIC_DRAW
     );
 
-    // атрибуты
     glEnableVertexAttribArray(positionAttribute);
 
     glVertexAttribPointer(
@@ -284,6 +278,102 @@ int main()
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 
+    return true;
+}
+
+
+bool Init()
+{
+    if (!InitShader())
+        return false;
+
+    if (!InitBuffers())
+        return false;
+
+    return true;
+}
+
+
+void Draw()
+{
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glUseProgram(shaderProgram);
+    glBindVertexArray(VAO);
+
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    glBindVertexArray(0);
+}
+
+
+void Release()
+{
+    if (VAO != 0)
+    {
+        glDeleteVertexArrays(1, &VAO);
+        VAO = 0;
+    }
+
+    if (VBO != 0)
+    {
+        glDeleteBuffers(1, &VBO);
+        VBO = 0;
+    }
+
+    if (shaderProgram != 0)
+    {
+        glDeleteProgram(shaderProgram);
+        shaderProgram = 0;
+    }
+
+    if (vertexShader != 0)
+    {
+        glDeleteShader(vertexShader);
+        vertexShader = 0;
+    }
+
+    if (fragmentShader != 0)
+    {
+        glDeleteShader(fragmentShader);
+        fragmentShader = 0;
+    }
+
+    positionAttribute = -1;
+}
+
+
+int main()
+{
+    sf::Window window = InitWindow(
+        WINDOW_WIDTH,
+        WINDOW_HEIGHT
+    );
+
+    if (!window.setActive(true))
+    {
+        std::cerr << "Failed to activate OpenGL context\n";
+        return -1;
+    }
+    
+    if (!gladLoadGLLoader(
+        reinterpret_cast<GLADloadproc>(sf::Context::getFunction)
+    ))
+    {
+        std::cerr << "Failed to initialize GLAD\n";
+        return -1;
+    }
+
+    glViewport(0, 0, static_cast<GLsizei>(WINDOW_WIDTH), static_cast<GLsizei>(WINDOW_HEIGHT));
+
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+    if (!Init())
+    {
+        Release();
+        return -1;
+    }
+
     while (window.isOpen())
     {
         while (const std::optional event = window.pollEvent())
@@ -292,24 +382,24 @@ int main()
             {
                 window.close();
             }
+            else if (const auto* resized =
+                event->getIf<sf::Event::Resized>())
+            {
+                glViewport(
+                    0,
+                    0,
+                    static_cast<GLsizei>(resized->size.x),
+                    static_cast<GLsizei>(resized->size.y)
+                );
+            }
         }
 
-        glClear(GL_COLOR_BUFFER_BIT);
-
-        glUseProgram(shaderProgram);
-        glBindVertexArray(VAO);
-
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        Draw();
 
         window.display();
     }
 
-    // Освобождение ресурсов
-    glDeleteVertexArrays(1, &VAO);
-    glDeleteBuffers(1, &VBO);
-    glDeleteProgram(shaderProgram);
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
+    Release();
 
     return 0;
 }
