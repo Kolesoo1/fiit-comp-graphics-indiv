@@ -137,6 +137,7 @@ GLuint CompileShader(GLenum type, const std::string& source)
 
     const char* sourceCode = source.c_str();
 
+    // Загружается код шейдера в объект
     glShaderSource(
         shader,
         1,
@@ -215,10 +216,7 @@ bool InitShader()
     if (fragmentShader == 0)
         return false;
 
-    shaderProgram = CreateShaderProgram(
-        vertexShader,
-        fragmentShader
-    );
+    shaderProgram = CreateShaderProgram(vertexShader, fragmentShader);
 
     if (shaderProgram == 0)
         return false;
@@ -239,7 +237,7 @@ bool InitBuffers()
 {
     float vertices[] =
     {
-        -1.0f, -1.0,
+        -1.0f, -1.0f,
          1.0f, -1.0f,
          0.0f,  1.0f
     };
@@ -356,14 +354,13 @@ int main()
         return -1;
     }
     
-    if (!gladLoadGLLoader(
-        reinterpret_cast<GLADloadproc>(sf::Context::getFunction)
-    ))
+    if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(sf::Context::getFunction)))
     {
         std::cerr << "Failed to initialize GLAD\n";
         return -1;
     }
 
+    // Задаём область окна
     glViewport(0, 0, static_cast<GLsizei>(WINDOW_WIDTH), static_cast<GLsizei>(WINDOW_HEIGHT));
 
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
