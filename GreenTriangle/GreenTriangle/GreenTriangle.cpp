@@ -16,7 +16,6 @@ GLuint vertexShader = 0;
 GLuint fragmentShader = 0;
 GLuint shaderProgram = 0;
 
-GLuint VAO = 0;
 GLuint VBO = 0;
 
 GLint positionAttribute = -1;
@@ -41,7 +40,6 @@ sf::Window InitWindow(int width, int height)
 
     settings.majorVersion = 3;
     settings.minorVersion = 3;
-    settings.attributeFlags = sf::ContextSettings::Attribute::Core;
 
     return sf::Window(
         sf::VideoMode(sf::Vector2u(
@@ -242,16 +240,14 @@ bool InitBuffers()
          0.0f,  1.0f
     };
 
-    glGenVertexArrays(1, &VAO);
     glGenBuffers(1, &VBO);
 
-    if (VAO == 0 || VBO == 0)
+    if (VBO == 0)
     {
         std::cerr << "Failed to create vertex buffers\n";
         return false;
     }
 
-    glBindVertexArray(VAO);
     glBindBuffer(GL_ARRAY_BUFFER, VBO);
 
     // Передаём координаты вершин в видеопамять
@@ -297,7 +293,6 @@ void Draw()
     glClear(GL_COLOR_BUFFER_BIT);
 
     glUseProgram(shaderProgram);
-    glBindVertexArray(VAO);
 
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
@@ -307,12 +302,6 @@ void Draw()
 
 void Release()
 {
-    if (VAO != 0)
-    {
-        glDeleteVertexArrays(1, &VAO);
-        VAO = 0;
-    }
-
     if (VBO != 0)
     {
         glDeleteBuffers(1, &VBO);
