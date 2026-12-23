@@ -1,0 +1,4 @@
+T:/Individual tasks/Task3/build-ascii/CMakeFiles/Task3.dir
+T:/Individual tasks/Task3/build-ascii/CMakeFiles/Task3Assets.dir
+T:/Individual tasks/Task3/build-ascii/CMakeFiles/edit_cache.dir
+T:/Individual tasks/Task3/build-ascii/CMakeFiles/rebuild_cache.dir

@@ -1,0 +1,1 @@
+ "C:/vcpkg/installed/x64-mingw-dynamic/debug/lib/libsfml-window-d.a" "C:/vcpkg/installed/x64-mingw-dynamic/debug/lib/libsfml-system-d.a" -lopengl32 "C:/vcpkg/installed/x64-mingw-dynamic/debug/lib/libglew32d.dll.a" -lopengl32 -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 
