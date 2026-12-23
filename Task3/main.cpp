@@ -36,10 +36,13 @@ int main(int argc, char** argv) try
     SceneRenderer renderer;
     World world;
     Airship ship;
+    constexpr float spawnClearance = 3.f;
+    ship.position.y = renderer.maximumTerrainHeight() + spawnClearance;
     sf::Clock clock;
     bool aiming = false;
     bool running = true;
-
+    bool spotlightEnabled = false;
+    
     while (running)
     {
         while (auto event = window.pollEvent())
@@ -50,7 +53,19 @@ int main(int argc, char** argv) try
             {
                 if (key->code == sf::Keyboard::Key::Escape) running = false;
                 if (key->code == sf::Keyboard::Key::Space)
-                    world.dropParcel(ship.position, ship.yaw);
+                {
+                    auto parcelStart = ship.position;
+                    parcelStart.y = std::max(
+                        renderer.terrainHeightAt(ship.position.x, ship.position.z),
+                        ship.position.y
+                    );
+                    world.dropParcel(parcelStart, ship.yaw);
+                }
+                if (key->code == sf::Keyboard::Key::F)
+                {
+                    spotlightEnabled = !spotlightEnabled;
+                    renderer.setSpotlightEnabled(spotlightEnabled);
+                }
                 if (key->code == sf::Keyboard::Key::V) aiming = !aiming;
             }
         }
@@ -59,7 +74,9 @@ int main(int argc, char** argv) try
         if (window.hasFocus())
             ship.update(readInput(), dt);
 
-        world.updateParcels(dt);
+        world.updateParcels(dt, [&renderer](float x, float z) {
+            return renderer.terrainHeightAt(x, z);
+        });
         const auto [width, height] = window.getSize();
         if (!width || !height)
             continue;

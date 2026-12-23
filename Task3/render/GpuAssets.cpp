@@ -46,6 +46,8 @@ Part GpuAssets::upload(const Mesh& mesh)
     const auto& material = mesh.material;
     part.diffuse = material.diffuse;
     part.emission = material.emission;
+    part.opacity = material.opacity;
+
     if (!material.diffuseMap.empty())
         part.texture = loadTexture(material.diffuseMap);
     if (!material.normalMap.empty())

@@ -14,7 +14,8 @@ void World::dropParcel(sf::Vector3f position, float yaw)
     parcels_.push_back({position, yaw, 0.f});
 }
 
-void World::updateParcels(float dt)
+void World::updateParcels(float dt,
+                          const std::function<float(float, float)>& terrainHeight)
 {
     for (auto& parcel : parcels_)
     {
@@ -22,7 +23,8 @@ void World::updateParcels(float dt)
         parcel.velocityY -= gravity * dt;
     }
 
-    std::erase_if(parcels_, [](const Parcel& parcel) {
-        return parcel.position.y <= halfHeight;
+    std::erase_if(parcels_, [&](const Parcel& parcel) {
+        return parcel.position.y - halfHeight <=
+            terrainHeight(parcel.position.x, parcel.position.z);
     });
 }

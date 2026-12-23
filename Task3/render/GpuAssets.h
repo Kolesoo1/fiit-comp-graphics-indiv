@@ -9,6 +9,7 @@ struct Part
     GLsizei count;
     GLuint texture, normalMap;
     sf::Vector3f diffuse, emission;
+    float opacity = 1.f;
 };
 
 using Object = std::vector<Part>;

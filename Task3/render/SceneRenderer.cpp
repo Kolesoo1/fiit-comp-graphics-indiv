@@ -9,6 +9,7 @@
 #include <vector>
 #include <string>
 #include <iostream>
+#include <random>
 
 void SceneRenderer::bindPart(const Part& part) const
 {
@@ -25,6 +26,7 @@ void SceneRenderer::bindPart(const Part& part) const
 
     glUniform3f(diffuseLocation, part.diffuse.x, part.diffuse.y, part.diffuse.z);
     glUniform3f(emissionLocation, part.emission.x, part.emission.y, part.emission.z);
+    glUniform1f(opacityLocation, part.opacity);
 }
 
 namespace
@@ -239,11 +241,22 @@ namespace
         return program;
     }
 
+    float distanceSquared(
+        const sf::Vector3f& a,
+        const sf::Vector3f& b)
+    {
+        const float dx = a.x - b.x;
+        const float dz = a.z - b.z;
+
+        return dx * dx + dz * dz;
+    }
 }
 
 SceneRenderer::SceneRenderer()
 {
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glClearColor(.13f, .21f, .32f, 1);
 
     const Heightmap heightmap = loadHeightmap("assets/heightmap.png");
@@ -252,11 +265,81 @@ SceneRenderer::SceneRenderer()
     heightmapHeight = heightmap.height;
     heightmapPixels = heightmap.pixels;
 
+    constexpr float terrainMaxHeight = 12.f;
+    const auto highestSample = *std::max_element(heightmap.pixels.begin(), heightmap.pixels.end());
+    maxTerrainHeight = (highestSample / 255.f) * terrainMaxHeight;
+
     ground = { assets.upload(makeTerrain(heightmap)) };
 
     airship = assets.loadObject("vintage_airship/vintage_airship.obj");
     tree = assets.loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj");
     parcel = assets.loadObject("parcel/parcel.obj");
+    balloon = assets.loadObject("hot_air_balloon/hot_air_balloon.obj");
+    stormCloud = assets.loadObject("storm_cloud/storm_cloud.obj");
+
+    std::mt19937 rng(std::random_device{}());
+
+    std::uniform_real_distribution<float> position(-40.f, 40.f);
+    std::uniform_real_distribution<float> altitude(8.f, 14.f);
+    std::uniform_real_distribution<float> balloonAltitude(5.f, 9.f);
+
+    for (int i = 0; i < 5; ++i)
+    {
+        const float x = position(rng);
+        const float z = position(rng);
+        const float y = terrainHeight(x, z) + altitude(rng);
+
+        stormCloudPositions.push_back({ x, y, z });
+    }
+
+    constexpr float minBalloonDistance = 7.f;
+    constexpr float minCloudDistance = 6.f;
+    constexpr float minTreeDistance = 10.f;
+
+    for (int i = 0; i < 5; ++i)
+    {
+        for (int attempt = 0; attempt < 100; ++attempt)
+        {
+            const float x = position(rng);
+            const float z = position(rng);
+
+            const sf::Vector3f candidate{
+                x,
+                terrainHeight(x, z) + balloonAltitude(rng),
+                z
+            };
+
+            bool valid = distanceSquared(
+                candidate, { 0.f, 0.f, 0.f }
+            ) >= minTreeDistance * minTreeDistance;
+
+            for (const auto& balloon : balloonPositions)
+            {
+                if (distanceSquared(candidate, balloon) <
+                    minBalloonDistance * minBalloonDistance)
+                {
+                    valid = false;
+                    break;
+                }
+            }
+
+            for (const auto& cloud : stormCloudPositions)
+            {
+                if (distanceSquared(candidate, cloud) <
+                    minCloudDistance * minCloudDistance)
+                {
+                    valid = false;
+                    break;
+                }
+            }
+
+            if (valid)
+            {
+                balloonPositions.push_back(candidate);
+                break;
+            }
+        }
+    }
 
     program = createShaderProgram();
 
@@ -285,6 +368,12 @@ SceneRenderer::SceneRenderer()
 
         diffuseLocation = location("diffuse");
         emissionLocation = location("emission");
+
+        spotlightEnabledLocation = location("spotlightEnabled");
+        spotlightPositionLocation = location("spotlightPosition");
+        spotlightDirectionLocation = location("spotlightDirection");
+        spotlightColorLocation = location("spotlightColor");
+        opacityLocation = location("opacity");
 
         glUseProgram(program);
 
@@ -374,9 +463,23 @@ void SceneRenderer::drawObject(
 
     for (const auto& part : model)
     {
+        if (part.opacity >= 1.f)
+        {
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+        }
+        else
+        {
+            glEnable(GL_BLEND);
+            glDepthMask(GL_FALSE);
+        }
+
         bindPart(part);
         glDrawArrays(GL_TRIANGLES, 0, part.count);
     }
+
+    glDepthMask(GL_TRUE);
+    glEnable(GL_BLEND);
 }
 
 void SceneRenderer::render(
@@ -396,20 +499,22 @@ void SceneRenderer::render(
         static_cast<float>(width) / height
     );
 
-    const float shipGroundHeight =
+    const float shipTerrainHeight =
         terrainHeight(ship.position.x, ship.position.z);
+    const float shipWorldHeight = std::max(shipTerrainHeight, ship.position.y);
+    const float cameraHeightCorrection = shipWorldHeight - ship.position.y;
 
     glUniform3f(
         cameraPositionLocation,
         camera.position.x,
-        camera.position.y + shipGroundHeight,
+        camera.position.y + cameraHeightCorrection,
         camera.position.z
     );
 
     glUniform3f(
         cameraTargetLocation,
         camera.target.x,
-        camera.target.y + shipGroundHeight,
+        camera.target.y + cameraHeightCorrection,
         camera.target.z
     );
 
@@ -418,6 +523,41 @@ void SceneRenderer::render(
         camera.up.x,
         camera.up.y,
         camera.up.z
+    );
+    
+    const sf::Vector3f shipPosition{
+        ship.position.x,
+        shipWorldHeight,
+        ship.position.z
+    };
+
+    const sf::Vector3f spotlightPosition{
+    shipPosition.x,
+    shipPosition.y - 0.5f,
+    shipPosition.z
+    };
+
+    const sf::Vector3f spotlightDirection{ 0.f, -1.f, 0.f };
+
+    glUniform1i(spotlightEnabledLocation, spotlightEnabled);
+
+    glUniform3f(
+        spotlightPositionLocation,
+        spotlightPosition.x,
+        spotlightPosition.y,
+        spotlightPosition.z
+    );
+
+    glUniform3f(
+        spotlightDirectionLocation,
+        spotlightDirection.x,
+        spotlightDirection.y,
+        spotlightDirection.z
+    );
+
+    glUniform3f(
+        spotlightColorLocation,
+        1.f, 0.95f, 0.8f
     );
 
     drawObject(ground);
@@ -430,16 +570,45 @@ void SceneRenderer::render(
 
     drawObject(tree, treePosition);
 
+    for (const auto& position : balloonPositions)
+    {
+        drawObject(balloon, position);
+    }
+
     for (const auto& box : world.parcels())
         drawObject(parcel, box.position, box.yaw);
 
-    const sf::Vector3f shipPosition{
-        ship.position.x,
-        ship.position.y + shipGroundHeight,
-        ship.position.z
+    drawObject(airship, shipPosition, ship.yaw);
+
+    auto sortedClouds = stormCloudPositions;
+
+    const sf::Vector3f renderCameraPosition{
+        camera.position.x,
+        camera.position.y + cameraHeightCorrection,
+        camera.position.z
     };
 
-    drawObject(airship, shipPosition, ship.yaw);
+    std::sort(
+        sortedClouds.begin(),
+        sortedClouds.end(),
+        [&renderCameraPosition](const auto& a, const auto& b)
+        {
+            const auto distance = [&renderCameraPosition](const auto& p)
+                {
+                    const auto delta = p - renderCameraPosition;
+                    return delta.x * delta.x +
+                        delta.y * delta.y +
+                        delta.z * delta.z;
+                };
+
+            return distance(a) > distance(b);
+        }
+    );
+
+    for (const auto& position : sortedClouds)
+    {
+        drawObject(stormCloud, position);
+    }
 
     if (const GLenum error = glGetError())
         throw std::runtime_error(

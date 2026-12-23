@@ -13,8 +13,9 @@ struct Vertex
 
 struct Material
 {
-    sf::Vector3f diffuse{1, 1, 1};
+    sf::Vector3f diffuse{ 1, 1, 1 };
     sf::Vector3f emission{};
+    float opacity = 1.f;
     std::string diffuseMap;
     std::string normalMap;
 };
